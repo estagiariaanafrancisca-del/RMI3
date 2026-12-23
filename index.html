@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de Monitoramento</title>
+<style>
+body{font-family:sans-serif;max-width:760px;margin:auto;padding:16px;background:#f4f6f8;color:#222}
+h1{color:#14477a}
+textarea{width:100%;box-sizing:border-box;padding:8px}
+button{background:#14477a;color:#fff;border:0;padding:12px 24px;border-radius:6px;cursor:pointer}
+.card{background:#fff;padding:12px;margin:12px 0;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>Painel de Monitoramento</h1>
+<p>Palavras-chave (separadas por vírgula):</p>
+<textarea id="termos" rows="3">regularização fundiária, usucapião, imóvel, imóveis, regularizar</textarea>
+<p><input type="file" id="pdf" accept="application/pdf"></p>
+<button id="botao">Analisar</button>
+<p id="status"></p>
+<div id="resultado"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const $ = id => document.getElementById(id);
+const simples = s => s.replace(/./g, c => c.normalize("NFD")[0]).toLowerCase();
+
+$("botao").onclick = async () => {
+  const arquivo = $("pdf").files[0];
+  if (!arquivo) { $("status").textContent = "Escolha um PDF."; return; }
+  const termos = $("termos").value.split(",").map(t => t.trim()).filter(Boolean);
+  $("resultado").textContent = "";
+  $("botao").disabled = true;
+  let achados = 0, letras = 0;
+  try {
+    const pdf = await pdfjsLib.getDocument({data: await arquivo.arrayBuffer(), isEvalSupported: false}).promise;
+    for (let n = 1; n <= pdf.numPages; n++) {
+      $("status").textContent = `Lendo página ${n} de ${pdf.numPages}...`;
+      const conteudo = await (await pdf.getPage(n)).getTextContent();
+      const texto = conteudo.items.map(i => i.str + (i.hasEOL ? " " : "")).join("").replace(/\s+/g, " ").normalize("NFC");
+      letras += texto.length;
+      const base = simples(texto);
+      for (const termo of termos) {
+        const pos = base.indexOf(simples(termo.normalize("NFC")));
+        if (pos < 0) continue;
+        achados++;
+        const card = document.createElement("div");
+        card.className = "card";
+        const titulo = document.createElement("b");
+        titulo.textContent = `${termo} (página ${n})`;
+        const trecho = document.createElement("p");
+        trecho.textContent = "..." + texto.slice(Math.max(0, pos - 200), pos + 300) + "...";
+        card.append(titulo, trecho);
+        $("resultado").append(card);
+      }
+    }
+    $("status").textContent = `Pronto: ${achados} achado(s). Páginas: ${pdf.numPages}. Letras lidas: ${letras}.`;
+  } catch (erro) {
+    $("status").textContent = "Não foi possível ler o PDF: " + erro.message;
+  }
+  $("botao").disabled = false;
+};
+</script>
+</body>
+</html>
